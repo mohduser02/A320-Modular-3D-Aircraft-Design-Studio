@@ -56,7 +56,7 @@ Engineering metadata in the properties panel is reference content only (material
 - Each component has high-resolution procedural OML geometry: cosine-spaced cambered airfoil sections, spanwise section refinement, 72-segment fuselage lofts, 64-segment nacelles, lofted pylon fairings, separate control surfaces, skin joints and doors/windows.
 - **Geometry provenance** is explicit in every component's properties: `conceptual`, `dimensional-cad` or `validated-engineering`. Nominal bounds, triangle count and LOD/asset status are shown separately from material reference metadata.
 - **GLB export** (Export → Download GLB) writes the installed assembly as binary GLB with component node names, parent IDs, transforms, provenance, dimensions and triangle metadata. It is an interchange artifact of conceptual geometry, not a CAD or certified deliverable.
-- Materials are cloned per part so selection highlighting, transparency and clipping stay independent. The environment is a procedurally generated high-dynamic-range studio map filtered through PMREM; no external `.hdr` file or scanned normal maps are bundled.
+- Materials are cloned per part so selection highlighting, transparency and clipping stay independent. Painted airframe surfaces use a tileable procedural color finish with normal and roughness detail; exposed metal uses a brushed procedural finish. The environment is a procedurally generated high-dynamic-range studio map filtered through PMREM; no external `.hdr` file or scanned maps are bundled.
 
 ## Interaction notes
 

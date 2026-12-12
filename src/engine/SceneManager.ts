@@ -49,6 +49,40 @@ const BASE_MATERIALS: Record<MaterialKey, THREE.MeshStandardMaterial> = {
   accent: new THREE.MeshStandardMaterial({ color: 0x1d5f9e, roughness: 0.32, metalness: 0.45 }),
 };
 
+/** Subtle, tileable paint variation keeps large airframe surfaces from reading as flat plastic. */
+function paintedSurfaceMap() {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const image = context.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      const grain =
+        Math.sin(u * 29 + Math.sin(v * 5) * 0.35) * 1.5 +
+        Math.sin(v * 23 + Math.sin(u * 3) * 0.25) * 1.1 +
+        Math.sin((u + v) * 71) * 0.65;
+      const value = THREE.MathUtils.clamp(249 + grain, 0, 255);
+      image.data[i] = value;
+      image.data[i + 1] = value;
+      image.data[i + 2] = value;
+      image.data[i + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2);
+  texture.anisotropy = 8;
+  return texture;
+}
+
 /** Fine procedural normal / roughness detail shared by the airframe materials. */
 function microSurfaceMaps() {
   const size = 128;
@@ -147,6 +181,10 @@ function brushedSurfaceMaps() {
 
 const MICRO_MAPS = microSurfaceMaps();
 const BRUSHED_MAPS = brushedSurfaceMaps();
+const PAINT_MAP = paintedSurfaceMap();
+for (const key of ["fuselage", "door", "wing", "control", "fairing", "nacelle"] as MaterialKey[]) {
+  BASE_MATERIALS[key].map = PAINT_MAP;
+}
 for (const key of [
   "fuselage",
   "door",
@@ -161,12 +199,12 @@ for (const key of [
   "structureDark",
 ] as MaterialKey[]) {
   BASE_MATERIALS[key].normalMap = MICRO_MAPS.normalMap ?? null;
-  BASE_MATERIALS[key].normalScale = new THREE.Vector2(0.28, 0.28);
+  BASE_MATERIALS[key].normalScale = new THREE.Vector2(0.38, 0.38);
   BASE_MATERIALS[key].roughnessMap = MICRO_MAPS.roughnessMap ?? null;
 }
 for (const key of ["metal", "darkMetal", "panel", "structure", "structureDark"] as MaterialKey[]) {
   BASE_MATERIALS[key].normalMap = BRUSHED_MAPS.normalMap ?? MICRO_MAPS.normalMap ?? null;
-  BASE_MATERIALS[key].normalScale = new THREE.Vector2(0.19, 0.19);
+  BASE_MATERIALS[key].normalScale = new THREE.Vector2(0.26, 0.26);
   BASE_MATERIALS[key].roughnessMap = BRUSHED_MAPS.roughnessMap ?? MICRO_MAPS.roughnessMap ?? null;
 }
 
