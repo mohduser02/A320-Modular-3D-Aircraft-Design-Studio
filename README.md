@@ -18,7 +18,7 @@ Stack: React 18, TypeScript, Three.js, Zustand, Tailwind CSS, Vite.
 ## What works
 
 - **Component tree** — hierarchy by category, search, All / Installed / Missing filters, expand/collapse, add/remove, visibility toggles, click and Shift/Ctrl click multi-select.
-- **3D viewport** — orbit, pan, zoom, click picking, hover and selection highlight, component labels, transform gizmo, drag positioning, explosion mode, isolate-and-frame selection, structure cutaway, transparency, wireframe, section clipping, fullscreen, reset camera and seven preset views. The cutaway ghosts the outer shell and hides structural skin covers so ribs, spars, frames and systems remain visible.
+- **3D viewport** — orbit, pan, zoom, click picking, hover and selection highlight, component labels, transform gizmo, drag positioning, explosion mode, isolate-and-frame selection, structure cutaway, transparency, wireframe, section clipping, fuel tank and hazardous point overlays, fullscreen, reset camera and seven preset views. The cutaway ghosts the outer shell and hides structural skin covers so ribs, spars, frames and systems remain visible. Fuel and hazardous-point locations are illustrative overlays, not maintenance or dispatch data.
 - **Properties panel** — name, ID, category, description, numeric position/rotation/scale, visibility, isolate, installation, parent, children, connection points and reference-only engineering metadata.
 - **Toolbar** — New, Save, Load, Undo, Redo, Reset assembly, Add part, Remove part, Exploded view, Render settings, Export.
 - **Status bar** — selection, totals, installed/missing counts, completion, current camera view, parent-rule issues.

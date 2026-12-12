@@ -125,6 +125,8 @@ export interface ViewState {
   isolate: boolean;
   showLabels: boolean;
   showGrid: boolean;
+  fuelLayer: boolean;
+  hazardLayer: boolean;
   gizmoMode: "translate" | "rotate" | "scale";
   snap: boolean;
   cameraView: CameraViewName;

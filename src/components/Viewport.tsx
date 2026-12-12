@@ -111,6 +111,29 @@ export default function Viewport({ onOpenAdd }: { onOpenAdd: () => void }) {
                 {v.label}
               </button>
             ))}
+            <span className="mx-0.5 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setView({ fuelLayer: !view.fuelLayer })}
+              aria-pressed={view.fuelLayer}
+              data-testid="toggle-fuel-layer"
+              className={`shrink-0 rounded px-1.5 py-1 font-mono text-[9px] tracking-wide transition-colors ${
+                view.fuelLayer ? "bg-orange-400/20 text-orange-200" : "text-fg-muted hover:bg-white/[0.05] hover:text-fg"
+              }`}
+            >
+              Fuel
+            </button>
+            <button
+              type="button"
+              onClick={() => setView({ hazardLayer: !view.hazardLayer })}
+              aria-pressed={view.hazardLayer}
+              data-testid="toggle-hazard-layer"
+              className={`shrink-0 rounded px-1.5 py-1 font-mono text-[9px] tracking-wide transition-colors ${
+                view.hazardLayer ? "bg-emerald-400/20 text-emerald-200" : "text-fg-muted hover:bg-white/[0.05] hover:text-fg"
+              }`}
+            >
+              Hazards
+            </button>
           </div>
         </div>
 
