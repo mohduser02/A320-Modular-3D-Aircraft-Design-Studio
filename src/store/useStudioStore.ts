@@ -40,6 +40,8 @@ const initialView: ViewState = {
   isolate: false,
   showLabels: false,
   showGrid: true,
+  fuelLayer: false,
+  hazardLayer: false,
   gizmoMode: "translate",
   snap: true,
   cameraView: "Isometric",

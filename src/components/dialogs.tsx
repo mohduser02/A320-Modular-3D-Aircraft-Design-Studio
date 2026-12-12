@@ -120,6 +120,18 @@ export function RenderSettingsDialog({ onClose }: { onClose: () => void }) {
         />
         <Toggle label="Ground grid" checked={view.showGrid} onChange={(next) => setView({ showGrid: next })} testId="settings-grid" />
         <Toggle
+          label="Fuel tank overlay"
+          checked={view.fuelLayer}
+          onChange={(next) => setView({ fuelLayer: next })}
+          testId="settings-fuel-layer"
+        />
+        <Toggle
+          label="Hazardous points overlay"
+          checked={view.hazardLayer}
+          onChange={(next) => setView({ hazardLayer: next })}
+          testId="settings-hazard-layer"
+        />
+        <Toggle
           label="Snap to connection points"
           checked={view.snap}
           onChange={(next) => setView({ snap: next })}
@@ -131,6 +143,39 @@ export function RenderSettingsDialog({ onClose }: { onClose: () => void }) {
           onChange={(next) => setView({ section: next })}
           testId="settings-section"
         />
+      </div>
+
+      <div className="mt-3 rounded border border-line/70 bg-ink-950/50 p-2.5">
+        <p className="font-mono text-[10px] uppercase tracking-wide text-fg-faint">Overlay legend</p>
+        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] text-fg-muted">
+          <span>
+            <i className="mr-1.5 inline-block h-2.5 w-2.5 bg-orange-300 align-middle" />
+            Fuel zones
+          </span>
+          <span>
+            <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500 align-middle" />
+            Oxygen bottles
+          </span>
+          <span>
+            <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-red-500 align-middle" />
+            Fire extinguishers
+          </span>
+          <span>
+            <i className="mr-1.5 inline-block h-2.5 w-2.5 rotate-45 border border-emerald-400 align-middle" />
+            Nitrogen bottles
+          </span>
+          <span>
+            <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-green-600 align-middle" />
+            Oil / service points
+          </span>
+          <span>
+            <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-blue-500 align-middle" />
+            Hydraulic reservoirs
+          </span>
+        </div>
+        <p className="mt-2 text-[10px] leading-relaxed text-fg-faint">
+          Illustrative locations only; not maintenance or dispatch data.
+        </p>
       </div>
 
       <div className={`mt-3 rounded border border-line/70 p-2.5 ${view.section ? "" : "opacity-50"}`}>

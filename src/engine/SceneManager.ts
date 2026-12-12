@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
+import { A320_ENVELOPE } from "../data/a320Reference";
 import { PART_BY_ID, PART_DEFS } from "../data/catalog";
 import type { CameraViewName, MaterialKey, PartState, Vec3, ViewState } from "../types";
+import { airfoilOffsetAt, fuselagePatch, wingPlanform } from "./geometry";
 import { getPartGeometry } from "./partGeometry";
 
 const GROUND_Y = -4.2;
@@ -48,6 +50,40 @@ const BASE_MATERIALS: Record<MaterialKey, THREE.MeshStandardMaterial> = {
   structureDark: new THREE.MeshStandardMaterial({ color: 0x858f96, roughness: 0.34, metalness: 0.84 }),
   accent: new THREE.MeshStandardMaterial({ color: 0x1d5f9e, roughness: 0.32, metalness: 0.45 }),
 };
+
+/** Subtle, tileable paint variation keeps large airframe surfaces from reading as flat plastic. */
+function paintedSurfaceMap() {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const image = context.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      const grain =
+        Math.sin(u * 29 + Math.sin(v * 5) * 0.35) * 1.5 +
+        Math.sin(v * 23 + Math.sin(u * 3) * 0.25) * 1.1 +
+        Math.sin((u + v) * 71) * 0.65;
+      const value = THREE.MathUtils.clamp(249 + grain, 0, 255);
+      image.data[i] = value;
+      image.data[i + 1] = value;
+      image.data[i + 2] = value;
+      image.data[i + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2);
+  texture.anisotropy = 8;
+  return texture;
+}
 
 /** Fine procedural normal / roughness detail shared by the airframe materials. */
 function microSurfaceMaps() {
@@ -147,6 +183,10 @@ function brushedSurfaceMaps() {
 
 const MICRO_MAPS = microSurfaceMaps();
 const BRUSHED_MAPS = brushedSurfaceMaps();
+const PAINT_MAP = paintedSurfaceMap();
+for (const key of ["fuselage", "door", "wing", "control", "fairing", "nacelle"] as MaterialKey[]) {
+  BASE_MATERIALS[key].map = PAINT_MAP;
+}
 for (const key of [
   "fuselage",
   "door",
@@ -161,12 +201,12 @@ for (const key of [
   "structureDark",
 ] as MaterialKey[]) {
   BASE_MATERIALS[key].normalMap = MICRO_MAPS.normalMap ?? null;
-  BASE_MATERIALS[key].normalScale = new THREE.Vector2(0.28, 0.28);
+  BASE_MATERIALS[key].normalScale = new THREE.Vector2(0.38, 0.38);
   BASE_MATERIALS[key].roughnessMap = MICRO_MAPS.roughnessMap ?? null;
 }
 for (const key of ["metal", "darkMetal", "panel", "structure", "structureDark"] as MaterialKey[]) {
   BASE_MATERIALS[key].normalMap = BRUSHED_MAPS.normalMap ?? MICRO_MAPS.normalMap ?? null;
-  BASE_MATERIALS[key].normalScale = new THREE.Vector2(0.19, 0.19);
+  BASE_MATERIALS[key].normalScale = new THREE.Vector2(0.26, 0.26);
   BASE_MATERIALS[key].roughnessMap = BRUSHED_MAPS.roughnessMap ?? MICRO_MAPS.roughnessMap ?? null;
 }
 
@@ -218,6 +258,157 @@ const SELECT_EMISSIVE = new THREE.Color(0x1f5f9e);
 const HOVER_EMISSIVE = new THREE.Color(0x123448);
 const EDGE_COLOR = 0x5fb0ff;
 
+function fuelPatternTexture() {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.fillStyle = "rgba(224, 139, 77, 0.72)";
+  context.fillRect(0, 0, size, size);
+  context.strokeStyle = "rgba(68, 38, 24, 0.58)";
+  context.lineWidth = 2;
+  for (let offset = -size; offset < size * 2; offset += 12) {
+    context.beginPath();
+    context.moveTo(offset, 0);
+    context.lineTo(offset + size, size);
+    context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3, 2);
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function wingFuelPatch(side: 1 | -1, x0: number, x1: number, u0: number, u1: number) {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const xSteps = 16;
+  const uSteps = 8;
+  for (let i = 0; i <= xSteps; i++) {
+    const xAbs = x0 + ((x1 - x0) * i) / xSteps;
+    const section = wingPlanform(xAbs);
+    for (let j = 0; j <= uSteps; j++) {
+      const u = u0 + ((u1 - u0) * j) / uSteps;
+      positions.push(
+        side * xAbs * A320_ENVELOPE.wingSpanScale,
+        section.y + airfoilOffsetAt(u, section.thick, section.chord, 1, 1.012) + 0.028,
+        section.zLE + u * section.chord,
+      );
+      uvs.push(i / xSteps, j / uSteps);
+    }
+  }
+  for (let i = 0; i < xSteps; i++) {
+    for (let j = 0; j < uSteps; j++) {
+      const a = i * (uSteps + 1) + j;
+      const b = a + uSteps + 1;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createFuelLayer() {
+  const group = new THREE.Group();
+  group.name = "Fuel tank overlay";
+  const texture = fuelPatternTexture();
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    map: texture,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  for (const side of [-1, 1] as const) {
+    for (const [x0, x1] of [
+      [1.9, 4.2],
+      [6.4, 10.4],
+      [10.8, 14.8],
+    ]) {
+      group.add(new THREE.Mesh(wingFuelPatch(side, x0, x1, 0.13, 0.77), material));
+    }
+    group.add(
+      new THREE.Mesh(
+        fuselagePatch(-3.4, 3.4, side, 1.1, 2.04, 0.075, 16, 10),
+        material,
+      ),
+    );
+  }
+  return group;
+}
+
+function createHazardLayer() {
+  const group = new THREE.Group();
+  group.name = "Hazardous points overlay";
+  const oxygenMaterial = new THREE.MeshBasicMaterial({ color: 0x35d058 });
+  const extinguisherMaterial = new THREE.MeshBasicMaterial({ color: 0xff3030 });
+  const nitrogenMaterial = new THREE.MeshBasicMaterial({ color: 0x1bb84a, wireframe: true });
+  const hydraulicMaterial = new THREE.MeshBasicMaterial({ color: 0x154dff });
+  const servicePointMaterial = new THREE.MeshBasicMaterial({ color: 0x19a64a });
+
+  const addCapsule = (
+    x: number,
+    y: number,
+    z: number,
+    material: THREE.Material,
+    width = 0.13,
+    height = 0.42,
+  ) => {
+    const marker = new THREE.Mesh(new THREE.CapsuleGeometry(width * 0.38, height * 0.62, 3, 6), material);
+    marker.position.set(x, y, z);
+    marker.scale.set(width / 0.13, height / 0.42, 0.75);
+    marker.userData.hazardPoint = true;
+    group.add(marker);
+  };
+  const addPoint = (x: number, y: number, z: number, material: THREE.Material, radius = 0.11) => {
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(radius, 10, 8), material);
+    marker.position.set(x, y, z);
+    marker.userData.hazardPoint = true;
+    group.add(marker);
+  };
+  const addNitrogen = (x: number, y: number, z: number) => {
+    const marker = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.24, 3), nitrogenMaterial);
+    marker.position.set(x, y, z);
+    marker.rotation.y = Math.PI / 2;
+    marker.userData.hazardPoint = true;
+    group.add(marker);
+  };
+
+  for (const side of [-1, 1] as const) {
+    const x = side * 1.72;
+    for (const z of [-14.2, -10.6, 5.2]) {
+      addCapsule(x, 0.88, z, oxygenMaterial);
+    }
+    addCapsule(side * 1.78, 0.92, -15.7, extinguisherMaterial, 0.11, 0.34);
+    addCapsule(side * 1.78, 0.92, -7.2, extinguisherMaterial, 0.11, 0.34);
+    addNitrogen(side * 1.86, 0.78, -12.4);
+    addNitrogen(side * 1.86, 0.78, 1.8);
+    addCapsule(side * 2.1, -1.02, -0.5, hydraulicMaterial, 0.1, 0.34);
+  }
+  addCapsule(0.28, 1.62, -16.3, oxygenMaterial, 0.12, 0.34);
+  addPoint(0.35, -1.9, 15.8, extinguisherMaterial, 0.13);
+  addPoint(0.34, 1.7, 18.2, servicePointMaterial, 0.12);
+  addPoint(5.25, -1.35, -4.5, servicePointMaterial, 0.12);
+  addPoint(-5.25, -1.35, -4.5, servicePointMaterial, 0.12);
+  addPoint(5.25, -1.35, -1.3, servicePointMaterial, 0.12);
+  addPoint(-5.25, -1.35, -1.3, servicePointMaterial, 0.12);
+  addPoint(5.25, -1.72, -3.2, extinguisherMaterial, 0.13);
+  addPoint(-5.25, -1.72, -3.2, extinguisherMaterial, 0.13);
+  return group;
+}
+
 interface Runtime {
   id: string;
   group: THREE.Group;
@@ -259,6 +450,8 @@ export class SceneManager {
   private runtimes = new Map<string, Runtime>();
   private labelLayer: HTMLDivElement;
   private markerGroup = new THREE.Group();
+  private fuelLayer = createFuelLayer();
+  private hazardLayer = createHazardLayer();
   private sectionPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
   private sectionActive = false;
   private clipKey = "";
@@ -387,6 +580,8 @@ export class SceneManager {
     this.scene.add(this.grid);
 
     this.scene.add(this.markerGroup);
+    this.scene.add(this.fuelLayer);
+    this.scene.add(this.hazardLayer);
 
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
     this.gizmo.setSize(0.62);
@@ -592,6 +787,8 @@ export class SceneManager {
 
     this.ground.visible = view.showGrid;
     this.grid.visible = view.showGrid;
+    this.fuelLayer.visible = view.fuelLayer;
+    this.hazardLayer.visible = view.hazardLayer;
 
     // gizmo target
     const single = this.selected.length === 1 ? this.runtimes.get(this.selected[0]) : null;
@@ -919,6 +1116,26 @@ export class SceneManager {
     this.gizmo.dispose();
     this.controls.dispose();
     this.labelLayer.remove();
+    this.fuelLayer.traverse((object) => {
+      if (object instanceof THREE.Mesh) object.geometry.dispose();
+    });
+    this.hazardLayer.traverse((object) => {
+      if (object instanceof THREE.Mesh) object.geometry.dispose();
+    });
+    const fuelTexture = (this.fuelLayer.children[0] as THREE.Mesh | undefined)?.material;
+    if (fuelTexture instanceof THREE.MeshBasicMaterial) {
+      fuelTexture.map?.dispose();
+      fuelTexture.dispose();
+    }
+    const hazardMaterials = new Set<THREE.Material>();
+    this.hazardLayer.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          hazardMaterials.add(material);
+        }
+      }
+    });
+    for (const material of hazardMaterials) material.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
