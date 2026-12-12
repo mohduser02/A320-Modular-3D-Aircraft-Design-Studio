@@ -132,6 +132,12 @@ export function RenderSettingsDialog({ onClose }: { onClose: () => void }) {
           testId="settings-hazard-layer"
         />
         <Toggle
+          label="Illustrative exhaust flow overlay"
+          checked={view.exhaustLayer}
+          onChange={(next) => setView({ exhaustLayer: next })}
+          testId="settings-exhaust-layer"
+        />
+        <Toggle
           label="Snap to connection points"
           checked={view.snap}
           onChange={(next) => setView({ snap: next })}

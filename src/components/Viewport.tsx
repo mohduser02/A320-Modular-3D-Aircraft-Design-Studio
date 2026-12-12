@@ -10,6 +10,9 @@ import {
   Minimize2,
   ScanLine,
   Tags,
+  Volume2,
+  VolumeX,
+  Wind,
 } from "lucide-react";
 import { SceneManager } from "../engine/SceneManager";
 import { useStudioStore } from "../store/useStudioStore";
@@ -30,7 +33,10 @@ export default function Viewport({ onOpenAdd }: { onOpenAdd: () => void }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const managerRef = useRef<SceneManager | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioNodesRef = useRef<OscillatorNode[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [exhaustSound, setExhaustSound] = useState(false);
 
   const parts = useStudioStore((s) => s.parts);
   const view = useStudioStore((s) => s.view);
@@ -75,6 +81,67 @@ export default function Viewport({ onOpenAdd }: { onOpenAdd: () => void }) {
   const showToast = useStudioStore((s) => s.showToast);
 
   const installed = Object.values(parts).filter((p) => p.isInstalled).length;
+
+  const stopExhaustSound = () => {
+    for (const oscillator of audioNodesRef.current) {
+      oscillator.stop();
+      oscillator.disconnect();
+    }
+    audioNodesRef.current = [];
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context && context.state !== "closed") void context.close();
+  };
+
+  const startExhaustSound = () => {
+    if (!window.AudioContext) {
+      showToast("Synthesized audio is not supported in this browser", "warn");
+      return false;
+    }
+    try {
+      const context = new window.AudioContext();
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 180;
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.022, context.currentTime);
+      filter.connect(gain);
+      gain.connect(context.destination);
+
+      const low = context.createOscillator();
+      low.type = "sawtooth";
+      low.frequency.value = 48;
+      low.connect(filter);
+      low.start();
+
+      const high = context.createOscillator();
+      high.type = "sine";
+      high.frequency.value = 71;
+      high.connect(filter);
+      high.start();
+
+      audioContextRef.current = context;
+      audioNodesRef.current = [low, high];
+      void context.resume().catch(() => {
+        showToast("Browser audio could not be started", "warn");
+        stopExhaustSound();
+        setExhaustSound(false);
+      });
+      return true;
+    } catch {
+      showToast("Could not start synthesized exhaust audio", "warn");
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    if (!view.exhaustLayer && exhaustSound) {
+      stopExhaustSound();
+      setExhaustSound(false);
+    }
+  }, [view.exhaustLayer, exhaustSound]);
+
+  useEffect(() => () => stopExhaustSound(), []);
 
   const toggleFullscreen = async () => {
     try {
@@ -134,8 +201,70 @@ export default function Viewport({ onOpenAdd }: { onOpenAdd: () => void }) {
             >
               Hazards
             </button>
+            <button
+              type="button"
+              onClick={() => setView({ exhaustLayer: !view.exhaustLayer })}
+              aria-pressed={view.exhaustLayer}
+              data-testid="toggle-exhaust-layer"
+              className={`shrink-0 rounded px-1.5 py-1 font-mono text-[9px] tracking-wide transition-colors ${
+                view.exhaustLayer ? "bg-orange-400/20 text-orange-200" : "text-fg-muted hover:bg-white/[0.05] hover:text-fg"
+              }`}
+            >
+              Exhaust
+            </button>
+            {view.exhaustLayer ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (exhaustSound) {
+                    stopExhaustSound();
+                    setExhaustSound(false);
+                  } else {
+                    setExhaustSound(startExhaustSound());
+                  }
+                }}
+                aria-pressed={exhaustSound}
+                aria-label={exhaustSound ? "Mute synthesized exhaust sound" : "Play synthesized exhaust sound"}
+                title={exhaustSound ? "Mute synthesized exhaust sound" : "Play synthesized exhaust sound"}
+                data-testid="toggle-exhaust-sound"
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors ${
+                  exhaustSound ? "bg-orange-400/20 text-orange-200" : "text-fg-muted hover:bg-white/[0.05] hover:text-fg"
+                }`}
+              >
+                {exhaustSound ? <Volume2 size={13} /> : <VolumeX size={13} />}
+              </button>
+            ) : null}
           </div>
         </div>
+
+        {view.exhaustLayer ? (
+          <div
+            className="pointer-events-none absolute left-2 top-12 w-[min(260px,calc(100%-1rem))] rounded border border-orange-300/20 bg-ink-950/85 p-2.5 font-mono text-[10px] shadow-lg backdrop-blur-sm"
+            aria-label="Illustrative exhaust visualization"
+            data-testid="exhaust-readout"
+          >
+            <div className="flex items-center justify-between text-orange-100">
+              <span className="flex items-center gap-1.5 uppercase tracking-[0.12em]">
+                <Wind size={12} /> Exhaust flow
+              </span>
+              <span className="text-[8px] text-fg-faint">ILLUSTRATIVE</span>
+            </div>
+            <div className="mt-2 flex justify-between text-fg-muted">
+              <span>Temperature</span>
+              <span className="text-orange-100">850° → 450°C</span>
+            </div>
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-ink-700">
+              <div className="exhaust-flow-bar h-full w-2/3 rounded-full" />
+            </div>
+            <div className="mt-2 flex justify-between text-fg-faint" aria-label="Plume distance in metres">
+              <span>Distance</span>
+              <span className="text-fg-muted">0 · 15 · 30 · 46 m</span>
+            </div>
+            <p className="mt-1 text-[8px] leading-relaxed text-fg-faint">
+              Animated concept effect, not measured aircraft data.
+            </p>
+          </div>
+        ) : null}
 
         <div className="pointer-events-auto absolute right-2 top-12 lg:top-2">
           <div className="flex items-center gap-0.5 rounded border border-line/80 bg-ink-900/85 p-0.5 backdrop-blur-sm">

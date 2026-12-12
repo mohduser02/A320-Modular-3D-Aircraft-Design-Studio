@@ -121,6 +121,27 @@ textarea {
   background: rgba(20, 48, 78, 0.92);
 }
 
+@keyframes exhaust-flow {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(150%);
+  }
+}
+
+.exhaust-flow-bar {
+  background: linear-gradient(90deg, #f04827, #ffae42, #ffe2a1);
+  animation: exhaust-flow 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exhaust-flow-bar {
+    animation: none;
+    transform: translateX(0);
+  }
+}
+
 .field-input {
   width: 100%;
   min-width: 0;

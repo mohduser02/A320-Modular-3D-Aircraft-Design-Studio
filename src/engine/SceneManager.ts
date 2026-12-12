@@ -409,6 +409,68 @@ function createHazardLayer() {
   return group;
 }
 
+function createExhaustLayer() {
+  const group = new THREE.Group();
+  group.name = "Illustrative exhaust flow overlay";
+  const range = 46;
+  const engineOffset = A320_ENVELOPE.engineLateralOffset;
+
+  for (const side of [-1, 1] as const) {
+    const x = side * engineOffset;
+    const y = -2.6;
+    const nozzleZ = -1.45;
+    const plumes = [
+      { length: 8, radius: 1.15, color: 0xff4b1f, opacity: 0.18 },
+      { length: 22, radius: 2.45, color: 0xff9a32, opacity: 0.12 },
+      { length: range, radius: 5.2, color: 0xffd675, opacity: 0.075 },
+    ];
+
+    for (const plume of plumes) {
+      const geometry = new THREE.CylinderGeometry(plume.radius, 0.48, plume.length, 32, 1, true);
+      geometry.rotateX(Math.PI / 2);
+      geometry.translate(x, y, nozzleZ + plume.length / 2);
+      const material = new THREE.MeshBasicMaterial({
+        color: plume.color,
+        transparent: true,
+        opacity: plume.opacity,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.raycast = () => undefined;
+      group.add(mesh);
+    }
+
+    const count = 72;
+    const positions = new Float32Array(count * 3);
+    const particles = Array.from({ length: count }, (_, index) => ({
+      phase: index / count,
+      speed: 0.12 + (index % 7) * 0.012,
+      angle: index * 2.399963,
+      spread: 0.3 + ((index * 17) % 100) / 100,
+    }));
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.userData = { particles, x, y, nozzleZ, range };
+    const flow = new THREE.Points(
+      geometry,
+      new THREE.PointsMaterial({
+        color: 0xffd38a,
+        size: 0.12,
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+        sizeAttenuation: true,
+      }),
+    );
+    flow.raycast = () => undefined;
+    group.add(flow);
+  }
+
+  return group;
+}
+
 interface Runtime {
   id: string;
   group: THREE.Group;
@@ -452,6 +514,7 @@ export class SceneManager {
   private markerGroup = new THREE.Group();
   private fuelLayer = createFuelLayer();
   private hazardLayer = createHazardLayer();
+  private exhaustLayer = createExhaustLayer();
   private sectionPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
   private sectionActive = false;
   private clipKey = "";
@@ -582,6 +645,7 @@ export class SceneManager {
     this.scene.add(this.markerGroup);
     this.scene.add(this.fuelLayer);
     this.scene.add(this.hazardLayer);
+    this.scene.add(this.exhaustLayer);
 
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
     this.gizmo.setSize(0.62);
@@ -789,6 +853,7 @@ export class SceneManager {
     this.grid.visible = view.showGrid;
     this.fuelLayer.visible = view.fuelLayer;
     this.hazardLayer.visible = view.hazardLayer;
+    this.exhaustLayer.visible = view.exhaustLayer;
 
     // gizmo target
     const single = this.selected.length === 1 ? this.runtimes.get(this.selected[0]) : null;
@@ -1068,6 +1133,7 @@ export class SceneManager {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.animate);
     const now = performance.now();
+    if (this.exhaustLayer.visible) this.updateExhaustFlow(now / 1000);
 
     if (this.cameraAnim) {
       const t = Math.min(1, (now - this.cameraAnim.start) / this.cameraAnim.duration);
@@ -1104,6 +1170,34 @@ export class SceneManager {
     this.renderer.render(this.scene, this.camera);
   };
 
+  private updateExhaustFlow(time: number) {
+    for (const object of this.exhaustLayer.children) {
+      if (!(object instanceof THREE.Points)) continue;
+      const geometry = object.geometry;
+      const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+      const { particles, x, y, nozzleZ, range } = geometry.userData as {
+        particles: Array<{ phase: number; speed: number; angle: number; spread: number }>;
+        x: number;
+        y: number;
+        nozzleZ: number;
+        range: number;
+      };
+
+      for (let index = 0; index < particles.length; index++) {
+        const particle = particles[index];
+        const progress = (particle.phase + time * particle.speed) % 1;
+        const radius = 0.18 + progress * 2.65 * particle.spread;
+        position.setXYZ(
+          index,
+          x + Math.cos(particle.angle) * radius,
+          y + Math.sin(particle.angle) * radius,
+          nozzleZ + progress * range,
+        );
+      }
+      position.needsUpdate = true;
+    }
+  }
+
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
@@ -1122,6 +1216,16 @@ export class SceneManager {
     this.hazardLayer.traverse((object) => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
     });
+    const exhaustMaterials = new Set<THREE.Material>();
+    this.exhaustLayer.traverse((object) => {
+      if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
+        object.geometry.dispose();
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          exhaustMaterials.add(material);
+        }
+      }
+    });
+    for (const material of exhaustMaterials) material.dispose();
     const fuelTexture = (this.fuelLayer.children[0] as THREE.Mesh | undefined)?.material;
     if (fuelTexture instanceof THREE.MeshBasicMaterial) {
       fuelTexture.map?.dispose();
