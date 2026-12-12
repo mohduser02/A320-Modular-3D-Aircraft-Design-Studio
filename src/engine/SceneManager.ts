@@ -341,7 +341,7 @@ function createFuelLayer() {
     }
     group.add(
       new THREE.Mesh(
-        fuselagePatch(-3.4, 3.4, side, 1.1, 2.04, 0.075, 16, 10),
+        fuselagePatch(-3.4, 3.4, side, -2.04, -1.1, 0.075, 16, 10),
         material,
       ),
     );
